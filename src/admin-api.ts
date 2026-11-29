@@ -9,6 +9,10 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
+export function resolveAdminApiBaseUrl(apiBaseUrl?: string, legacyApiBaseUrl?: string): string {
+  return apiBaseUrl?.trim() || legacyApiBaseUrl?.trim() || "https://omraje-email-backend.onrender.com";
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -42,7 +46,7 @@ function isSession(v: unknown): v is Session {
 export function createAdminApi(base: string, dev: boolean, fetcher: typeof fetch = fetch) {
   function baseUrl(): URL {
     let url: URL;
-    try { url = new URL(base); } catch { throw new Error("Set VITE_ADMIN_API_BASE_URL to the admin backend URL."); }
+    try { url = new URL(base); } catch { throw new Error("Set VITE_API_BASE_URL to the admin backend URL."); }
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if (url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
         (url.protocol !== "https:" && !(dev && local && url.protocol === "http:"))) {

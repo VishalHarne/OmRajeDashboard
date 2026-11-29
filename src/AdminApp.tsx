@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, ClipboardList, Eye, EyeOff, LockKeyhole, LogOut, ShieldCheck, X } from "lucide-react";
-import { ApiError, createAdminApi, type Application, type Challenge, type Grievance, type Page, type Session } from "./admin-api";
+import { ApiError, createAdminApi, resolveAdminApiBaseUrl, type Application, type Challenge, type Grievance, type Page, type Session } from "./admin-api";
 import { addDays, todayIST } from "./data";
 import "./admin.css";
 
-const api = createAdminApi(import.meta.env.VITE_ADMIN_API_BASE_URL?.trim() || "https://omraje-email-backend.onrender.com", import.meta.env.DEV);
+const api = createAdminApi(resolveAdminApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.VITE_ADMIN_API_BASE_URL), import.meta.env.DEV);
 const statuses = ["received", "under_review", "in_progress", "resolved", "closed", "rejected"];
 const label = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Something went wrong. Please try again.";

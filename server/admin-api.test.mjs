@@ -5,9 +5,15 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../src/admin-api.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { createAdminApi, ApiError } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+const { createAdminApi, resolveAdminApiBaseUrl, ApiError } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 const envelope = data => ({ success: true, message: "ok", data });
+
+test("uses the website API setting while supporting the previous dashboard setting", () => {
+  assert.equal(resolveAdminApiBaseUrl(" https://api.example.test ", "https://legacy.example.test"), "https://api.example.test");
+  assert.equal(resolveAdminApiBaseUrl(" ", "https://legacy.example.test"), "https://legacy.example.test");
+  assert.equal(resolveAdminApiBaseUrl(), "https://omraje-email-backend.onrender.com");
+});
 
 test("performs password and OTP stages without sending credentials to the data endpoint", async () => {
   const calls = [];
