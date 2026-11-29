@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, ClipboardList, Eye, EyeOff, LockKeyhole, LogOut, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, ClipboardList, Download, Eye, EyeOff, FileText, LockKeyhole, LogOut, ShieldCheck, X } from "lucide-react";
 import { ApiError, createAdminApi, resolveAdminApiBaseUrl, type Application, type Challenge, type Grievance, type Page, type Session } from "./admin-api";
 import { addDays, todayIST } from "./data";
+import { collectPages } from "./export-data";
+import { exportApplications, exportGrievances, exportReport } from "./export-files";
 import "./admin.css";
 
 const api = createAdminApi(resolveAdminApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.VITE_ADMIN_API_BASE_URL), import.meta.env.DEV);
@@ -74,8 +76,10 @@ function Records({ kind, session, onExpired }: { kind: Kind; session: Session; o
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => abort.current?.abort(), []);
+  const exportAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => { abort.current?.abort(); exportAbort.current?.abort(); }, []);
 
   async function load(range: DateRange, page: number) {
     abort.current?.abort();
@@ -100,6 +104,27 @@ function Records({ kind, session, onExpired }: { kind: Kind; session: Session; o
     if (!from || !to || from > to) { setError("Choose a valid date range: the start date must not be after the end date."); return; }
     const range = { from, to }; setRequested(range); setMessage(""); void load(range, 0);
   }
+  async function exportRecords(format: "excel" | "pdf") {
+    if (!from || !to || from > to) { setError("Choose a valid date range: the start date must not be after the end date."); return; }
+    const controller = new AbortController();
+    exportAbort.current = controller;
+    setExporting(format); setError(""); setMessage("");
+    try {
+      if (kind === "grievances") {
+        const items = await collectPages(page => api.grievances(session.accessToken, from, to, page, controller.signal, 100), item => item.grievanceId);
+        if (format === "pdf") await exportReport(items, from, to, controller.signal);
+        else await exportGrievances(items, controller.signal);
+      } else {
+        const items = await collectPages(page => api.applications(session.accessToken, from, to, page, controller.signal, 100), item => item.applicationId);
+        await exportApplications(items, controller.signal);
+      }
+      if (!controller.signal.aborted) setMessage("Your download is ready.");
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof ApiError && err.status === 401) { onExpired(); return; }
+      setError(errorMessage(err));
+    } finally { if (!controller.signal.aborted) setExporting(null); }
+  }
   async function saveStatus() {
     if (!selected || !requested || newStatus === selected.status) return;
     if (!window.confirm(`Change this grievance to ${label(newStatus)}?`)) return;
@@ -115,7 +140,7 @@ function Records({ kind, session, onExpired }: { kind: Kind; session: Session; o
   }
   const grievances = kind === "grievances";
   return <><div className="page-header"><div><div className="eyebrow orange">WORKSPACE / {grievances ? "GRIEVANCES" : "CANDIDATES"}</div><h1>{grievances ? "Citizen grievances" : "Candidate applications"}</h1><p>{grievances ? "View and follow up on requests received from citizens." : "Review employment applications submitted through the website."}</p></div></div>
-    <section className="panel admin-filter-panel"><div className="admin-filter-title"><span className="admin-filter-icon"><CalendarDays size={18} /></span><div><h2>Choose a date range</h2><p>Submission dates are inclusive and use India Standard Time.</p></div></div><form className="admin-filter-form" onSubmit={submit}><label>From date<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>To date<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label><button className="primary" disabled={loading}>{loading ? "Loading…" : grievances ? "Get grievances" : "Get applications"} <ArrowRight size={16} /></button></form></section>
+    <section className="panel admin-filter-panel"><div className="admin-filter-title"><span className="admin-filter-icon"><CalendarDays size={18} /></span><div><h2>Choose a date range</h2><p>Submission dates are inclusive and use India Standard Time.</p></div></div><form className="admin-filter-form" onSubmit={submit}><label>From date<input type="date" value={from} max={to || undefined} disabled={!!exporting} onChange={event => setFrom(event.target.value)} /></label><label>To date<input type="date" value={to} min={from || undefined} disabled={!!exporting} onChange={event => setTo(event.target.value)} /></label><button className="primary" disabled={loading || !!exporting}>{loading ? "Loading…" : grievances ? "Get grievances" : "Get applications"} <ArrowRight size={16} /></button></form><div className="admin-export-actions"><button className="secondary" disabled={loading || saving || !!exporting} onClick={() => void exportRecords("excel")}><Download size={16} /> {exporting === "excel" ? "Preparing Excel…" : "Export Excel"}</button>{grievances && <button className="secondary" disabled={loading || saving || !!exporting} onClick={() => void exportRecords("pdf")}><FileText size={16} /> {exporting === "pdf" ? "Preparing report…" : "Generate report"}</button>}<span>Exports include all records for the selected dates.</span></div></section>
     {error && <div className="admin-error" role="alert">{error}</div>}{message && <div className="admin-success" role="status"><CheckCircle2 size={16} /> {message}</div>}
     <section className="panel admin-results"><div className="card-header"><div><h2>{grievances ? "Grievances" : "Applications"}</h2><p>{data && requested ? `${data.page.totalElements.toLocaleString("en-IN")} records · ${requested.from} to ${requested.to}` : "Select dates and use the button above to load records."}</p></div></div>
       {loading ? <div className="admin-empty" role="status">Loading records…</div> : !data ? <div className="admin-empty"><ClipboardList size={23} /><strong>Ready when you are</strong><span>Choose your dates and retrieve records from the backend.</span></div> : data.page.items.length === 0 ? <div className="admin-empty"><strong>No records found</strong><span>Try another date range.</span></div> : <div className="table-scroll"><table><thead>{data.kind === "grievances" ? <tr><th>GRIEVANCE ID</th><th>CITIZEN</th><th>CONTACT</th><th>CATEGORY</th><th>SUBMITTED (IST)</th><th>STATUS</th><th>ACTION</th></tr> : <tr><th>APPLICATION ID</th><th>CANDIDATE</th><th>CONTACT</th><th>TOWN</th><th>ROLE</th><th>RESUME</th><th>SUBMITTED (IST)</th><th>STATUS</th></tr>}</thead><tbody>{data.kind === "grievances" ? data.page.items.map(item => <tr key={item.grievanceId}><td className="admin-id">{item.grievanceId}</td><td><strong>{item.citizenName}</strong></td><td>{item.mobileNumber || "—"}<small className="table-sub">{item.email || "—"}</small></td><td>{label(item.category)}</td><td>{displayDate(item.submittedAt)}</td><td><span className={`status status-${item.status.replaceAll("_", "-")}`}><i />{label(item.status)}</span></td><td><button className="text-button" onClick={() => { setSelected(item); setNewStatus(item.status); setRemarks(""); setError(""); }}>View details</button></td></tr>) : data.page.items.map(item => <tr key={item.applicationId}><td className="admin-id">{item.applicationId}</td><td><strong>{item.candidateName}</strong></td><td>{item.mobileNumber || "—"}<small className="table-sub">{item.email || "—"}</small></td><td>{item.preferredLocation}</td><td>{label(item.role)}</td><td>{item.resumeFilename || "Not available"}</td><td>{displayDate(item.submittedAt)}</td><td><span className={`status status-${item.status.replaceAll("_", "-")}`}><i />{label(item.status)}</span></td></tr>)}</tbody></table></div>}

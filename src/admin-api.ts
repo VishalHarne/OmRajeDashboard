@@ -77,10 +77,10 @@ export function createAdminApi(base: string, dev: boolean, fetcher: typeof fetch
     authenticate: (username: string, password: string) => request("/admin/authenticate", post({ username, password }), isChallenge),
     verify: (challengeId: string, otp: string) => request("/admin/verify-otp", post({ challengeId, otp }), isSession),
     logout: (token: string) => request("/admin/logout", { ...auth(token), method: "POST" }, (v): v is { revoked: boolean } => isObject(v) && v.revoked === true),
-    grievances: (token: string, fromDate: string, toDate: string, page: number, signal?: AbortSignal) =>
-      request(`/admin/getGrievances?${new URLSearchParams({ fromDate, toDate, page: String(page), size: "20" })}`, auth(token, signal), (v): v is Page<Grievance> => validPage(v, isGrievance)),
-    applications: (token: string, fromDate: string, toDate: string, page: number, signal?: AbortSignal) =>
-      request(`/admin/getApplications?${new URLSearchParams({ fromDate, toDate, page: String(page), size: "20" })}`, auth(token, signal), (v): v is Page<Application> => validPage(v, isApplication)),
+    grievances: (token: string, fromDate: string, toDate: string, page: number, signal?: AbortSignal, size = 20) =>
+      request(`/admin/getGrievances?${new URLSearchParams({ fromDate, toDate, page: String(page), size: String(size) })}`, auth(token, signal), (v): v is Page<Grievance> => validPage(v, isGrievance)),
+    applications: (token: string, fromDate: string, toDate: string, page: number, signal?: AbortSignal, size = 20) =>
+      request(`/admin/getApplications?${new URLSearchParams({ fromDate, toDate, page: String(page), size: String(size) })}`, auth(token, signal), (v): v is Page<Application> => validPage(v, isApplication)),
     modifyStatus: (token: string, grievanceId: string, status: string, remarks: string) =>
       request("/admin/modifyStatus", { method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ grievanceIds: [grievanceId], status, remarks }) }, (v): v is { updatedCount: number } => isObject(v) && v.updatedCount === 1),
   };
